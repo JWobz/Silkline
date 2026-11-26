@@ -7,6 +7,8 @@ every knob and switch, load and save presets, see each stage's model, and follow
 happens on the amp itself (knob turns, the preset knob, the tap button), with automatic
 reconnecting when the amp is unplugged or switched off.
 
+![Silkline: the pixel title and waveform from its start-up screen](docs/images/silkline-1920x1080.svg)
+
 It talks to the amp the way Line 6's own Spider V Remote app does, worked out from USB
 captures (see [docs/protocol.md](docs/protocol.md)). It was built and tested on a
 Raspberry Pi with a Spider V 20 MkII.
@@ -161,6 +163,8 @@ tones (including the app's own tone files).
 python3 -m unittest          # the tests: no amp needed, they use real captures
 ```
 
+- [docs/images](docs/images): the artwork (a 16:9 image and a square icon, as SVG), in
+  the same pixel font, reds and waveform as the start-up title.
 - [docs/protocol.md](docs/protocol.md): everything known about the amp's USB messages,
   and how it was found.
 - [docs/windows_capture.md](docs/windows_capture.md): recording the app with Wireshark,
