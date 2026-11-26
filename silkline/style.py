@@ -13,8 +13,7 @@ plain text.
 banner() draws the start-up title: SILKLINE in a pixel font (PIXELS, 7 rows, two
 per line of half blocks) with a drop shadow, the version at its bottom right, and
 an audio-style waveform underneath (bars mirrored around a centre line, a new
-shape each run unless BANNER_SEED is set). Its look is the BANNER_ variables;
-tools/banner_preview.py tries out other settings.
+shape each run unless BANNER_SEED is set). Its look is the BANNER_ variables.
 """
 
 import math
@@ -152,7 +151,7 @@ def label(text):
     return dim(text.ljust(LABEL_WIDTH))
 
 def shade(n):
-    """The escape code for 256-colour shade n (see: python3 tools/banner_preview.py colours)."""
+    """The escape code for 256-colour shade n (0 to 255, the terminal's 256-colour palette)."""
     return f"\033[38;5;{n}m"
 
 def meter(value):

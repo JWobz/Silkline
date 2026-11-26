@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 551 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 590 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -106,11 +106,23 @@ table (`ClassA30TopBoost`) and `"name"` from its `.models` files ("1967 Class A-
 Boost"; a cab's name leaves out its mic).
 
 **Those files are Line 6's, so they are never in git.** To get names, install the free
-Spider V Remote app and copy its `res` folder to `APP_DATA_FOLDER`,
-`~/.config/silkline/app_data` (or pass another folder as `resource_folder`):
+Spider V Remote app, get its `res` folder onto the Linux computer, and run
+`silkline import` (README): it searches `app_files.PLACES` or takes a folder, checks
+for duplicates, asks, and copies what Silkline uses into `APP_DATA_FOLDER`,
+`~/.config/silkline/app_data`. A program can do the same:
+```python
+from silkline.app_files import import_app_files
+copied, symbols, models = import_app_files("~/Downloads/res", APP_DATA_FOLDER)
 ```
-scp -r "/c/Program Files (x86)/Line6/Spider V Remote/res" you@your-linux-pc:~/.config/silkline/app_data
-```
+`import_app_files(source, dest)` takes the `res` folder or the folder it's in, copies
+`app_files.WANTED` (the Spider V MkII's symbol table, the `.models` files and
+`default_preset_parker.json`), loads the copy with `ModelNames`, and returns the number
+of files copied, symbols and models. `FileNotFoundError` if the table isn't there.
+Also in `silkline/app_files.py`: `find_candidates(dest)` (every `res` folder in
+`PLACES`, each once: not `dest`, not the same folder twice, not an identical copy),
+`counts(res)` (symbols, models), `same_files(a, b)` (b has every wanted file from a,
+byte for byte) and `has_app_files(dest)`. Another folder can still be passed as
+`resource_folder`; without one the service logs at debug level, not as a warning.
 (`.gitignore` still lists `app_data/`, in case the files are ever copied into the project.)
 Without the folder the service still works: a warning is logged and `"id"` and `"name"`
 are `None`. Stages people can't pick (the panel, 74:3, and 21:3) are left out.

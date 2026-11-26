@@ -103,7 +103,7 @@ def run(lines, service=None):
             mock.patch("sys.stdin", io.StringIO("".join(line + "\n" for line in lines))), \
             mock.patch("sys.stdout", out), \
             mock.patch.object(Logger, "enabled", True):      # main() turns it off: undo after
-        cli.main()
+        cli.main([])
         enabled = Logger.enabled
     return out.getvalue(), service, enabled
 

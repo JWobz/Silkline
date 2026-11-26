@@ -87,7 +87,7 @@ class AmpService:
         try:
             self._model_names = ModelNames(self._resource_folder)
         except FileNotFoundError:
-            self._logger.warning(f"Resource folder not found at {self._resource_folder}")
+            self._logger.debug(f"Resource folder not found at {self._resource_folder}")
             self._model_names = ModelNames(None)
 
     def start(self):

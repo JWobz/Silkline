@@ -9,18 +9,31 @@ a command, and its docstring is what "help <name>" prints. It only uses
 AmpService's public API, so a test can give it a fake service.
 """
 
+import argparse
 import cmd
 import difflib
 import readline
 import shutil
 import threading
 import time
+from pathlib import Path
 
 import silkline
 from silkline import AmpService, ConnectionState, EventType, style
+from silkline.app_files import (
+    DOWNLOAD_PAGE,
+    counts,
+    find_candidates,
+    find_res,
+    has_app_files,
+    import_app_files,
+    same_files,
+)
 from silkline.errors import AmpError
 from silkline.logger import Logger
 from silkline.protocol.parameters import PARAMETERS
+from silkline.service import APP_DATA_FOLDER
+
 
 class UsageError(ValueError):
     """A command typed without what it needs: shown as a quiet hint, not an error."""
@@ -28,6 +41,8 @@ class UsageError(ValueError):
 STATE_COLOURS = {ConnectionState.CONNECTED: style.good,
                  ConnectionState.CONNECTING: style.busy,
                  ConnectionState.DISCONNECTED: style.bad}
+
+NO_NAMES_HINT = "  model names are off: run 'silkline import' to add them (README, Model names)"
 
 
 class Shell(cmd.Cmd):
@@ -167,7 +182,6 @@ class Shell(cmd.Cmd):
                 print(f"no preset called {arg!r}")
             else:
                 if len(matches) == 1:
-                    print(f"Found preset {matches[0][0]} {matches[0][1]}")
                     n = matches[0][0]
                     name = self.service.select_preset(n)
                     print(style.good(f"{style.OK_MARK} loaded") + f" {style.dim('#' + str(n))} {name}")
@@ -293,6 +307,9 @@ class Shell(cmd.Cmd):
             shown = model["name"] or model["id"] or model["number"]
             print(f"{stage:<8} {shown}")
 
+        if not has_app_files(APP_DATA_FOLDER):
+            print(style.dim(NO_NAMES_HINT))
+
     def do_save(self, arg):
         """save
         Overwrite the loaded preset on the amp with how it is now (every set
@@ -355,15 +372,82 @@ class Shell(cmd.Cmd):
         elif event.event_type == EventType.TAP:
             self._say(f"tap: {event.data['bpm']} bpm")
 
+def _import(folder):
+    """silkline import: find or use the app's files, check for duplicates, copy. Returns the exit code."""
+    if folder is None:
+        found = find_candidates(APP_DATA_FOLDER)
+        if not found:
+            if has_app_files(APP_DATA_FOLDER):
+                _, models = counts(APP_DATA_FOLDER)
+                print(style.dim(f"  no other copies found: you already have model names ({models} models)"))
+                return 0
+            print(style.bad(f"{style.BAD_MARK} couldn't find the Line 6 app's files"))
+            print(style.dim(f"  Install the free Spider V Remote app ({DOWNLOAD_PAGE}), then run"))
+            print(style.dim("  silkline import, or give its res folder: silkline import <folder>"))
+            return 1
+        res = _choose(found)
+        if res is None:
+            print(style.dim("  not imported"))
+            return 0
+    else:
+        try:
+            res = find_res(folder)
+        except FileNotFoundError as e:
+            print(style.bad(f"{style.BAD_MARK} {e}"))
+            return 1
+    if same_files(res, APP_DATA_FOLDER):
+        print(style.dim("  already imported: nothing to do"))
+        return 0
+    if has_app_files(APP_DATA_FOLDER):
+        symbols, models = counts(res)
+        if not _ask(f"Replace the files you have with these ({models} models)?"):
+            print(style.dim("  not imported"))
+            return 0
+    copied, symbols, models = import_app_files(res, APP_DATA_FOLDER)
+    print(style.good(f"{style.OK_MARK} copied {copied} files to {APP_DATA_FOLDER}"))
+    print(style.dim(f"  {symbols} symbols, {models} models: model names are on"))
+    return 0    
 
-def main():
+def _ask(question):
+    """True only for y, like save."""
+    return input(question + " (y/n) ").strip().lower() == "y"
+
+def _choose(found):
+    """The folder to import from `found`, or None: y/n for one, a number for several."""
+    if len(found) == 1:
+        symbols, models = counts(found[0])
+        question = f"Found the Line 6 app's files in {found[0]}: {symbols} symbols, {models} models. Import them?"
+        return found[0] if _ask(question) else None
+    print("Found the Line 6 app's files in more than one place:")
+    for i, res in enumerate(found, 1):
+        for i, res in enumerate(found, 1):
+            symbols, models = counts(res)
+            print(f"  {i}. {res} " + style.dim(f"({symbols} symbols, {models} models)"))
+    answer = input("Which one? (number, or Enter for none) ").strip()
+    if answer.isdigit() and 1 <= int(answer) <= len(found):
+        return found[int(answer) - 1]
+    return None
+
+def main(argv=None):
     """The silkline command: connect, log what happens, then run the prompt.
 
     Connection changes and preset changes are printed as they happen, from the
     service's reader thread. The prompt appears once the amp is connected; Ctrl-C
     while waiting leaves. The amp is always disconnected at the end.
     """
+    parser = argparse.ArgumentParser(prog="silkline", 
+                                     description="Control a Line 6 Spider V MkII over USB.")
+    parser.add_argument("--version", action="version", version=f"silkline {silkline.__version__}")
+    commands = parser.add_subparsers(dest="command")
+    imp = commands.add_parser("import", help="copy the Line 6 app's files, for model names")
+    imp.add_argument("folder", nargs="?", help="the app's res folder, or the folder it's in (searched for if left out)")
+    args = parser.parse_args(argv)
+    if args.command == "import":
+        return _import(args.folder)
+
     print(style.banner(silkline.__version__))
+    if not has_app_files(APP_DATA_FOLDER):
+        print(style.dim(NO_NAMES_HINT))
     service = AmpService()
     connected = threading.Event()
 

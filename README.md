@@ -1,5 +1,7 @@
 # Silkline
 
+[![tests](https://github.com/JWobz/silkline/actions/workflows/tests.yml/badge.svg)](https://github.com/JWobz/silkline/actions/workflows/tests.yml)
+
 A Python library and command for controlling a **Line 6 Spider V MkII** amp over USB: read and set
 every knob and switch, load and save presets, see each stage's model, and follow what
 happens on the amp itself (knob turns, the preset knob, the tap button), with automatic
@@ -40,13 +42,27 @@ pip install "git+https://github.com/JWobz/silkline.git@v1.0"
 
 The amp only says which model each stage uses as a number. To show names like "1965
 Double Verb", Silkline reads the **free Spider V Remote app's own files**. They're Line
-6's, so they aren't part of this repo: copy the app's `res` folder to
-`~/.config/silkline/app_data` on the computer that runs Silkline. From a Windows PC
-with the app installed (replace `you@your-linux-pc` with that computer's login):
+6's, so they aren't part of this repo. Get the app's `res` folder onto the computer
+that runs Silkline (a USB stick works, or from a Windows PC with the app installed,
+replacing `you@your-linux-pc` with that computer's login):
 
 ```bash
-scp -r "/c/Program Files (x86)/Line6/Spider V Remote/res" you@your-linux-pc:~/.config/silkline/app_data
+scp -r "/c/Program Files (x86)/Line6/Spider V Remote/res" you@your-linux-pc:~/Downloads/
 ```
+
+then import it:
+
+```bash
+silkline import
+```
+
+On its own, `silkline import` looks in the usual places (`~/Downloads`, a Wine install,
+a Windows drive under `/media` or `/mnt/c`), says what it found and how many models
+that is, and asks before copying. Give it a folder to skip the search:
+`silkline import ~/Downloads/res` (the app's install folder works too). It copies only
+the files Silkline uses into `~/.config/silkline/app_data`, says so if you already
+have the same files, and asks before replacing different ones. Until then, `silkline`
+shows a short reminder at start-up.
 
 Without them everything still works; models just have numbers instead of names.
 
@@ -62,7 +78,6 @@ $ silkline
 16:02:26 connected
 connected. log lines hidden: "log on" shows them. "help" lists the commands.
 silkline> preset jungle
-Found preset 8 Jungle $lash
 √ loaded #8 Jungle $lash
 silkline> set bass 0.3
 bass: 0.3
@@ -153,6 +168,7 @@ python3 -m unittest          # the tests: no amp needed, they use real captures
 - `tools/`: the scripts used to work out the protocol and check it on a real amp
   (`finish_check`, `dump_params`, `send`, `console`, `watch`, `pcap_to_text`).
 - `captures/`: the recordings the tests and the protocol notes rely on.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 
 ## Licence
 

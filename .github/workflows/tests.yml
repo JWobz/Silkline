@@ -1,0 +1,23 @@
+# Runs the tests on GitHub's machines on every push and pull request, on each Python
+# version Silkline supports. No amp is needed: the tests use recorded messages and fake
+# connections. The tests that need the Line 6 app's files skip themselves here.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false            # finish every Python version, even if one fails
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run the tests
+        run: python -m unittest
