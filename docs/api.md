@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 590 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 591 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -107,7 +107,7 @@ Boost"; a cab's name leaves out its mic).
 
 **Those files are Line 6's, so they are never in git.** To get names, install the free
 Spider V Remote app, get its `res` folder onto the Linux computer, and run
-`silkline import` (README): it searches `app_files.PLACES` or takes a folder, checks
+`silkline names` (README): it searches `app_files.PLACES` or takes a folder, checks
 for duplicates, asks, and copies what Silkline uses into `APP_DATA_FOLDER`,
 `~/.config/silkline/app_data`. A program can do the same:
 ```python

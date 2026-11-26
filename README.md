@@ -55,18 +55,33 @@ scp -r "/c/Program Files (x86)/Line6/Spider V Remote/res" you@your-linux-pc:~/Do
 then import it:
 
 ```bash
-silkline import
+silkline names
 ```
 
-On its own, `silkline import` looks in the usual places (`~/Downloads`, a Wine install,
+On its own, `silkline names` looks in the usual places (`~/Downloads`, a Wine install,
 a Windows drive under `/media` or `/mnt/c`), says what it found and how many models
 that is, and asks before copying. Give it a folder to skip the search:
-`silkline import ~/Downloads/res` (the app's install folder works too). It copies only
+`silkline names ~/Downloads/res` (the app's install folder works too). It copies only
 the files Silkline uses into `~/.config/silkline/app_data`, says so if you already
 have the same files, and asks before replacing different ones. Until then, `silkline`
 shows a short reminder at start-up.
 
 Without them everything still works; models just have numbers instead of names.
+
+## Words
+
+Silkline uses three words for where a sound lives:
+
+| Word | Means |
+|---|---|
+| **tone** | a complete sound: the amp model, every knob, the effects |
+| **preset** | one of the amp's 128 numbered places for a tone (0 to 127). The amp's PRESET knob reaches presets 0 to 15: `preset_knob` shows which marking loads which |
+| **current sound** | the tone the amp is playing now, with any changes you've made since loading it |
+
+`preset 8` loads the tone in preset 8 into the current sound; `save` puts the current
+sound back into the preset it came from. Changes you make (`set`, `on`, `off`) stay in
+the current sound until you save them. (Coming in 1.1: a tone library on this computer,
+and commands to move tones between it and the presets.)
 
 ## The silkline command
 
@@ -80,7 +95,7 @@ $ silkline
 16:02:26 connected
 connected. log lines hidden: "log on" shows them. "help" lists the commands.
 silkline> preset jungle
-√ loaded #8 Jungle $lash
+√ loaded preset 8: Jungle $lash
 silkline> set bass 0.3
 bass: 0.3
 silkline> off reverb

@@ -195,14 +195,14 @@ class TestStatus(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIn(text, out)
         self.assertNotIn("error", out)
-        self.assertNotIn("slot not known", out)
+        self.assertNotIn("not known", out)
 
-    def test_an_unknown_slot_says_what_to_do(self):
+    def test_an_unknown_preset_number_says_what_to_do(self):
         service = FakeService()
         service._state.preset_name = "Chime 1: Class-A"
         out, _ = say("status", service)
         line = [line for line in out.splitlines() if "Chime" in line][0]
-        self.assertIn("slot not known", line)
+        self.assertIn("preset number not known", line)
         self.assertNotIn("#-", out)
 
 
@@ -270,6 +270,13 @@ class TestPreset(unittest.TestCase):
         out, service = say("preset 8")
         self.assertEqual(service.selected, 8)
         self.assertIn("Jungle $lash", out)
+
+    def test_the_loaded_line_says_preset_and_number(self):
+        for command in ("preset 8", "preset jungle"):
+            with self.subTest(command=command):
+                out, _ = say(command)
+                self.assertIn("loaded preset 8: Jungle $lash", out)
+                self.assertNotIn("#8", out)
 
     def test_by_part_of_a_name_any_case(self):
         out, service = say("preset JUNGLE")
@@ -527,6 +534,7 @@ class TestSave(unittest.TestCase):
         service = loaded()
         out = answering("y", "save", service)
         self.assertIn('Overwrite preset 8 "Jungle $lash"', out)
+        self.assertIn("saved preset 8: Jungle $lash", out)
         self.assertEqual(service.saved, 8)
         self.assertIn("Jungle $lash", out.split("saving")[-1])
 

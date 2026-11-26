@@ -1,4 +1,4 @@
-"""Copying the Line 6 app's files (silkline/app_files.py, and `silkline import` in cli.py).
+"""Copying the Line 6 app's files (silkline/app_files.py, and `silkline names` in cli.py).
 
 The tests build a fake res folder in a temporary directory: a small symbol table in the
 app's layout (test_symbols.make_table), two .models files, the preset file Silkline will
@@ -188,29 +188,29 @@ class TestImportCommand(Places):
             code = cli.main(argv)
         return code, out.getvalue()
 
-    # silkline import (no folder): the search
+    # silkline names (no folder): the search
 
     def test_nothing_found_says_how_to_get_it(self):
         self.places("nowhere")
-        code, out = self.run_cli(["import"], self.root / "app_data")
+        code, out = self.run_cli(["names"], self.root / "app_data")
         self.assertEqual(code, 1)
         self.assertIn(app_files.DOWNLOAD_PAGE, out)
-        self.assertIn("silkline import <folder>", out)
+        self.assertIn("silkline names <folder>", out)
 
     def test_nothing_else_found_but_names_already_there(self):
         app_files.import_app_files(fake_res(self.root / "res"), self.root / "app_data")
         self.places("nowhere")
-        code, out = self.run_cli(["import"], self.root / "app_data")
+        code, out = self.run_cli(["names"], self.root / "app_data")
         self.assertEqual(code, 0)
-        self.assertIn("already have model names (3 models)", out)
+        self.assertIn("model names are already on (3 models)", out)
         self.assertNotIn(app_files.DOWNLOAD_PAGE, out)
 
     def test_one_found_yes(self):
         self.places("wine")
         fake_res(self.root / "wine")
-        code, out = self.run_cli(["import"], self.root / "app_data", "y\n")
+        code, out = self.run_cli(["names"], self.root / "app_data", "y\n")
         self.assertEqual(code, 0)
-        self.assertIn("3 symbols, 3 models", out)                 # in the question, before copying
+        self.assertIn("(3 models)", out)                          # in the question, before copying
         self.assertTrue(app_files.has_app_files(self.root / "app_data"))
 
     def test_one_found_no_or_enter(self):
@@ -218,7 +218,7 @@ class TestImportCommand(Places):
         fake_res(self.root / "wine")
         for answer in ("n\n", "\n"):
             with self.subTest(answer=answer):
-                code, out = self.run_cli(["import"], self.root / "app_data", answer)
+                code, out = self.run_cli(["names"], self.root / "app_data", answer)
                 self.assertEqual(code, 0)
                 self.assertFalse((self.root / "app_data").exists())
 
@@ -227,7 +227,7 @@ class TestImportCommand(Places):
         fake_res(self.root / "a")
         b = fake_res(self.root / "b")
         (b / "amps.models").write_text(json.dumps(AMPS[:1]), encoding="utf-8")
-        code, out = self.run_cli(["import"], self.root / "app_data", "2\n")
+        code, out = self.run_cli(["names"], self.root / "app_data", "2\n")
         self.assertEqual(code, 0)
         self.assertIn("1.", out)
         self.assertIn("2.", out)
@@ -240,26 +240,25 @@ class TestImportCommand(Places):
         (fake_res(self.root / "b") / "amps.models").write_text("[]", encoding="utf-8")
         for answer in ("\n", "x\n", "9\n", "0\n"):
             with self.subTest(answer=answer):
-                code, _ = self.run_cli(["import"], self.root / "app_data", answer)
+                code, _ = self.run_cli(["names"], self.root / "app_data", answer)
                 self.assertEqual(code, 0)
                 self.assertFalse((self.root / "app_data").exists())
 
-    # silkline import <folder>
+    # silkline names <folder>
 
     def test_import(self):
         res = fake_res(self.root / "res")
         dest = self.root / "app_data"
-        code, out = self.run_cli(["import", str(res)], dest)
+        code, out = self.run_cli(["names", str(res)], dest)
         self.assertEqual(code, 0)
         self.assertIn("4", out)                                   # files copied
         self.assertIn(str(dest), out)                             # where they went
-        self.assertIn("3 symbols", out)
         self.assertIn("3 models", out)
         self.assertTrue((dest / app_files.TABLE).is_file())
 
     def test_a_given_folder_asks_nothing_the_first_time(self):
         res = fake_res(self.root / "res")
-        code, _ = self.run_cli(["import", str(res)], self.root / "app_data", "")   # no answers
+        code, _ = self.run_cli(["names", str(res)], self.root / "app_data", "")   # no answers
         self.assertEqual(code, 0)
 
     # duplicates
@@ -267,44 +266,33 @@ class TestImportCommand(Places):
     def test_already_imported(self):
         res = fake_res(self.root / "res")
         dest = self.root / "app_data"
-        self.run_cli(["import", str(res)], dest)
-        code, out = self.run_cli(["import", str(res)], dest)
+        self.run_cli(["names", str(res)], dest)
+        code, out = self.run_cli(["names", str(res)], dest)
         self.assertEqual(code, 0)
-        self.assertIn("already imported", out)
+        self.assertIn("already set up", out)
 
     def test_different_files_ask_before_replacing(self):
         res = fake_res(self.root / "res")
         dest = self.root / "app_data"
-        self.run_cli(["import", str(res)], dest)
+        self.run_cli(["names", str(res)], dest)
         (res / "amps.models").write_text(json.dumps(AMPS[:1]), encoding="utf-8")
-        code, out = self.run_cli(["import", str(res)], dest, "n\n")
+        code, out = self.run_cli(["names", str(res)], dest, "n\n")
         self.assertEqual(code, 0)
         self.assertIn("Replace", out)
         self.assertFalse(app_files.same_files(res, dest))         # kept the old ones
-        code, out = self.run_cli(["import", str(res)], dest, "y\n")
+        code, out = self.run_cli(["names", str(res)], dest, "y\n")
         self.assertTrue(app_files.same_files(res, dest))          # now replaced
-
-    def test_import(self):
-        res = fake_res(self.root / "res")
-        dest = self.root / "app_data"
-        code, out = self.run_cli(["import", str(res)], dest)
-        self.assertEqual(code, 0)
-        self.assertIn("4", out)                                   # files copied
-        self.assertIn(str(dest), out)                             # where they went
-        self.assertIn("3 symbols", out)
-        self.assertIn("3 models", out)
-        self.assertTrue((dest / app_files.TABLE).is_file())
 
     def test_a_wrong_folder(self):
         (self.root / "empty").mkdir()
-        code, out = self.run_cli(["import", str(self.root / "empty")], self.root / "app_data")
+        code, out = self.run_cli(["names", str(self.root / "empty")], self.root / "app_data")
         self.assertEqual(code, 1)
         self.assertIn(app_files.TABLE, out)
 
     def test_import_does_not_connect(self):
         res = fake_res(self.root / "res")
         with mock.patch.object(cli, "AmpService") as service:
-            self.run_cli(["import", str(res)], self.root / "app_data")
+            self.run_cli(["names", str(res)], self.root / "app_data")
         service.assert_not_called()
 
     def test_version(self):
@@ -314,11 +302,11 @@ class TestImportCommand(Places):
         self.assertEqual(caught.exception.code, 0)
         self.assertEqual(out.getvalue().strip(), f"silkline {cli.silkline.__version__}")
 
-    def test_help_mentions_import(self):
+    def test_help_mentions_names(self):
         out = io.StringIO()
         with mock.patch("sys.stdout", out), self.assertRaises(SystemExit):
             cli.main(["--help"])
-        self.assertIn("import", out.getvalue())
+        self.assertIn("names", out.getvalue())
 
 
 class TestHints(Temp):
@@ -331,11 +319,11 @@ class TestHints(Temp):
         return out
 
     def test_at_launch_without_files(self):
-        self.assertIn("silkline import", self.launch(self.root / "app_data"))
+        self.assertIn("silkline names", self.launch(self.root / "app_data"))
 
     def test_not_at_launch_with_files(self):
         app_files.import_app_files(fake_res(self.root / "res"), self.root / "app_data")
-        self.assertNotIn("silkline import", self.launch(self.root / "app_data"))
+        self.assertNotIn("silkline names", self.launch(self.root / "app_data"))
 
     def models(self, dest):
         from tests.test_cli import FakeService, say
@@ -348,11 +336,11 @@ class TestHints(Temp):
     def test_under_models_without_files(self):
         out = self.models(self.root / "app_data")
         self.assertIn("220", out)                                 # the numbers still show
-        self.assertIn("silkline import", out)
+        self.assertIn("silkline names", out)
 
     def test_not_under_models_with_files(self):
         app_files.import_app_files(fake_res(self.root / "res"), self.root / "app_data")
-        self.assertNotIn("silkline import", self.models(self.root / "app_data"))
+        self.assertNotIn("silkline names", self.models(self.root / "app_data"))
 
 
 if __name__ == "__main__":

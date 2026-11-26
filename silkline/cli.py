@@ -42,8 +42,7 @@ STATE_COLOURS = {ConnectionState.CONNECTED: style.good,
                  ConnectionState.CONNECTING: style.busy,
                  ConnectionState.DISCONNECTED: style.bad}
 
-NO_NAMES_HINT = "  model names are off: run 'silkline import' to add them (README, Model names)"
-
+NO_NAMES_HINT = "  showing model numbers: run 'silkline names' to show their names"
 
 class Shell(cmd.Cmd):
     """The silkline> prompt, on a connected AmpService."""
@@ -152,7 +151,7 @@ class Shell(cmd.Cmd):
             bpm = "-"
 
         if number is None:
-            shown = f"{name} " + style.dim("(slot not known: load it with preset)")
+            shown = f"{name} " + style.dim("(preset number not known: load it with preset <number>)")
         else:
             shown = style.dim(f"#{number}") + f" {name}"
         
@@ -172,7 +171,7 @@ class Shell(cmd.Cmd):
         elif arg.isdigit():
             n = int(arg)
             name = self.service.select_preset(n)
-            print(style.good(f"{style.OK_MARK} loaded") + f" {style.dim('#' + str(n))} {name}")
+            print(style.good(f"{style.OK_MARK} loaded") + f" preset {n}: {name}")
         else:
             matches = []
             for number, preset in self.service.presets().items():
@@ -184,7 +183,7 @@ class Shell(cmd.Cmd):
                 if len(matches) == 1:
                     n = matches[0][0]
                     name = self.service.select_preset(n)
-                    print(style.good(f"{style.OK_MARK} loaded") + f" {style.dim('#' + str(n))} {name}")
+                    print(style.good(f"{style.OK_MARK} loaded") + f" preset {n}: {name}")
                 else:
                     preset_string = "Found multiple presets: \n"
                     for match in matches:
@@ -222,8 +221,8 @@ class Shell(cmd.Cmd):
     def do_preset_knob(self, arg):
         """preset_knob
         The 16 presets on the amp's preset knob, by marking (1 to 16), with their
-        slot numbers; "▶" marks where the knob is now. Marking m loads slot
-        (m + 8) % 16, so saving into slots 0 to 15 changes what the knob loads.
+        preset numbers; "▶" marks where the knob is now. Marking m loads preset
+        (m + 8) % 16, so saving into presets 0 to 15 changes what the knob loads.
         Names are from the connect (a rename in the app shows after a reconnect)."""
         presets = self.service.presets()
         position = self.service.state().knob_position
@@ -314,12 +313,12 @@ class Shell(cmd.Cmd):
         """save
         Overwrite the loaded preset on the amp with how it is now (every set
         included). Asks first; only "y" saves. It can't be undone. Load the preset
-        with "preset" first: after a knob move the amp doesn't say which slot it is."""
+        with "preset" first if Silkline can't tell its number (after some knob moves)."""
         state = self.service.state()
         number, name = state.preset_number, state.preset_name
         if number is None:
             raise ValueError(
-                "load a preset with 'preset' first: the amp doesn't say which slot is loaded"
+                "load a preset with 'preset <number>' first: Silkline can't tell which preset this is"
             )
         answer = input(f'Overwrite preset {number} "{name}" on the amp? (y/n) ')
         if answer.strip().lower() != "y":
@@ -327,7 +326,7 @@ class Shell(cmd.Cmd):
             return
         print(style.busy(f"{style.BUSY_MARK} saving…"))
         name = self.service.save()
-        print(style.good(f"{style.OK_MARK} saved") + f" {style.dim('#' + str(number))} {name}")
+        print(style.good(f"{style.OK_MARK} saved") + f" preset {number}: {name}")
 
     def do_watch(self, arg):
         """watch on | off
@@ -372,22 +371,22 @@ class Shell(cmd.Cmd):
         elif event.event_type == EventType.TAP:
             self._say(f"tap: {event.data['bpm']} bpm")
 
-def _import(folder):
-    """silkline import: find or use the app's files, check for duplicates, copy. Returns the exit code."""
+def _names(folder):
+    """silkline names: find or use the app's files, check for duplicates, copy. Returns the exit code."""
     if folder is None:
         found = find_candidates(APP_DATA_FOLDER)
         if not found:
             if has_app_files(APP_DATA_FOLDER):
                 _, models = counts(APP_DATA_FOLDER)
-                print(style.dim(f"  no other copies found: you already have model names ({models} models)"))
+                print(style.dim(f"  no other copies found: model names are already on ({models} models)"))
                 return 0
-            print(style.bad(f"{style.BAD_MARK} couldn't find the Line 6 app's files"))
-            print(style.dim(f"  Install the free Spider V Remote app ({DOWNLOAD_PAGE}), then run"))
-            print(style.dim("  silkline import, or give its res folder: silkline import <folder>"))
+            print(style.bad(f"{style.BAD_MARK} no model names found"))
+            print(style.dim(f"  They come from the free Spider V Remote app: install it ({DOWNLOAD_PAGE}),"))
+            print(style.dim("  then run silkline names, or give its folder: silkline names <folder>"))
             return 1
         res = _choose(found)
         if res is None:
-            print(style.dim("  not imported"))
+            print(style.dim("  model names not changed"))
             return 0
     else:
         try:
@@ -396,16 +395,16 @@ def _import(folder):
             print(style.bad(f"{style.BAD_MARK} {e}"))
             return 1
     if same_files(res, APP_DATA_FOLDER):
-        print(style.dim("  already imported: nothing to do"))
+        print(style.dim("  model names are already set up: nothing to do"))
         return 0
     if has_app_files(APP_DATA_FOLDER):
         symbols, models = counts(res)
-        if not _ask(f"Replace the files you have with these ({models} models)?"):
-            print(style.dim("  not imported"))
+        if not _ask(f"Replace the model names you have with these ({models} models)?"):
+            print(style.dim("  model names not changed"))
             return 0
     copied, symbols, models = import_app_files(res, APP_DATA_FOLDER)
-    print(style.good(f"{style.OK_MARK} copied {copied} files to {APP_DATA_FOLDER}"))
-    print(style.dim(f"  {symbols} symbols, {models} models: model names are on"))
+    print(style.good(f"{style.OK_MARK} model names are on ({models} models)"))
+    print(style.dim(f"  copied {copied} files to {APP_DATA_FOLDER}"))
     return 0    
 
 def _ask(question):
@@ -416,13 +415,12 @@ def _choose(found):
     """The folder to import from `found`, or None: y/n for one, a number for several."""
     if len(found) == 1:
         symbols, models = counts(found[0])
-        question = f"Found the Line 6 app's files in {found[0]}: {symbols} symbols, {models} models. Import them?"
+        question = f"Found model names in {found[0]} ({models} models). Use them?"
         return found[0] if _ask(question) else None
-    print("Found the Line 6 app's files in more than one place:")
+    print("Found model names in more than one place:")
     for i, res in enumerate(found, 1):
-        for i, res in enumerate(found, 1):
-            symbols, models = counts(res)
-            print(f"  {i}. {res} " + style.dim(f"({symbols} symbols, {models} models)"))
+        symbols, models = counts(res)
+        print(f"  {i}. {res} " + style.dim(f"({models} models)"))
     answer = input("Which one? (number, or Enter for none) ").strip()
     if answer.isdigit() and 1 <= int(answer) <= len(found):
         return found[int(answer) - 1]
@@ -439,12 +437,11 @@ def main(argv=None):
                                      description="Control a Line 6 Spider V MkII over USB.")
     parser.add_argument("--version", action="version", version=f"silkline {silkline.__version__}")
     commands = parser.add_subparsers(dest="command")
-    imp = commands.add_parser("import", help="copy the Line 6 app's files, for model names")
-    imp.add_argument("folder", nargs="?", help="the app's res folder, or the folder it's in (searched for if left out)")
+    names = commands.add_parser("names", help="show model names instead of numbers (uses the Line 6 app's files)")
+    names.add_argument("folder", nargs="?", help="the app's res folder, or the folder it's in (searched for if left out)")
     args = parser.parse_args(argv)
-    if args.command == "import":
-        return _import(args.folder)
-
+    if args.command == "names":
+        return _names(args.folder)
     print(style.banner(silkline.__version__))
     if not has_app_files(APP_DATA_FOLDER):
         print(style.dim(NO_NAMES_HINT))

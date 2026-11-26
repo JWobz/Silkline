@@ -6,7 +6,7 @@ version was tagged.
 ## Unreleased (1.1)
 
 ### Added
-- `silkline import`: finds the Line 6 app's files (in `~/Downloads`, a Wine install, a
+- `silkline names`: finds the Line 6 app's files (in `~/Downloads`, a Wine install, a
   Windows drive) and asks before copying the ones Silkline uses, for model names, into
   `~/.config/silkline/app_data`. Or give it a folder. Spots duplicates (the same folder
   twice, identical copies, files already imported) and asks before replacing different
@@ -17,6 +17,8 @@ version was tagged.
 - This changelog.
 
 ### Changed
+- Clearer words: "√ loaded preset 8: Jungle $lash", "preset number" instead of "slot",
+  and a Words section in the README (tone, preset, current sound).
 - No yellow "Resource folder not found" warning while connecting (the reminder says it).
 - `preset <name>` prints one line when it loads a preset, not two.
 
