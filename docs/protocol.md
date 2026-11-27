@@ -897,6 +897,47 @@ These are the app's own files, used here only as reference. **Do not commit them
   Spider V MkII's:** symbol numbers are its model ids and its namespace-0 parameter ids
   (section 3, "Names: the amp's symbol table"). The other tables are for other products.
 
+### Tone files and the dump (found 2026-11-27, for the 1.1 tone library)
+
+A Line 6 tone file (`.svl6p`, section 10) and a preset dump hold the same tone, and
+almost everything maps by name:
+
+- **The file:** JSON, `{"schema": "L6Preset", "version": 5, "data": {"meta": {"name": ...},
+  "device": ..., "device_version": ..., "tone": {...}}}`. `tone` has one section per
+  stage, each `{"@model": "<model id>", "<Knob>": value, "@enabled": 0 or 1, ...}`, plus
+  `global` (`@tempo` and the FX knob's target, `@tweakgroup` / `@tweakparam`). The app's
+  own `default_preset_parker.json` says device 2228226; this amp's tones are 2228229.
+- **Sections and blocks:** `amp` 2A:0, `cab` 22:3, `compressor` 23:3, `eq` 25:3, `volume`
+  4:3, `gate` 5E:2, `wah` C:3, `fx1` (stomp) 19:3, `fx2` (mod) 1B:3, `fx3` (delay) 1D:3,
+  `reverb` 1F:3 (`STAGES` in dump.py names the same blocks by stage).
+- **`@model`** is the symbol table's name for the block's model number (the 05 info
+  record). A cab's id in the table ends with its mic (`2x12ClassAStudio57OnAxis`); the
+  file has the cab without it and the mic separately as `@mic`.
+- **Knobs:** a record's symbol is `namespace << 8 | id` (the record's bytes 1 and 0),
+  and that symbol is the knob's name + `State`: `BassState` is Bass. Checked on 13
+  presets (`preset_select_2.txt`): 452 of the 471 stage records match a knob of the
+  block's model in the `.models` files. The rest: `VolumeState` in the volume pedal (the
+  file's `volume` has `Volume`, the `.models` file doesn't list it) and a record whose
+  symbol is plain `State` (0x21A, value 0.5) in two stomp models (BassOverdrive,
+  Screamer), not understood.
+- **The `@` settings are panel records** (74:3, symbols 0x326 to 0x33E), named the same way:
+
+  | Panel record (+ State) | Tone file |
+  |---|---|
+  | `FX1Mix`, `FX1Post`, `FX1Enable`, `FX1MixType` (and FX2, FX3) | `fx1` (`fx2`, `fx3`): `@mix`, `@post`, `@enabled`, `@mixtype` |
+  | `FX4Mix`, `FX4Post`, `FX4Enable` | `reverb`: `@mix`, `@post`, `@enabled` |
+  | `ChannelVolume` | `amp`: `@volume` |
+  | `AmpEnable`, `CabEnable`, `GateEnable`, `WahEnable`, `VolumePedalEnable`, `PostCompEnable`, `PostEQEnable` | `@enabled` of amp, cab, gate, wah, volume, compressor, eq |
+  | `CabPost`, `VolumePost` | `@post` of cab, volume |
+
+  Types: the mixes and channel volume are floats (03), the enables and posts whole
+  numbers (01), the mix types choices (02).
+- **Header records** (before the first block, section 3): record 3 is `@tempo`; records
+  4 and 5 (type 07, a block word) are probably `@tweakgroup` and the knob it drives.
+- **Not in the file:** the 21:3 block (`TNGAIRReflections`, one `Level` record) and the
+  panel's own knob values that mirror the stages. A converter should keep records it
+  doesn't understand when it rewrites a preset.
+
 ## 11. Preset knob positions
 
 ### The preset-change event (confirmed 2026-11-03, `captures/preset_clicks.txt`)

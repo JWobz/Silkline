@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 591 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 611 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -127,6 +127,27 @@ byte for byte) and `has_app_files(dest)`. Another folder can still be passed as
 Without the folder the service still works: a warning is logged and `"id"` and `"name"`
 are `None`. Stages people can't pick (the panel, 74:3, and 21:3) are left out.
 
+
+## Tone files (`silkline/protocol/tone.py`)
+
+A **tone** is a complete sound (README, Words). As a file it's a Line 6 tone file
+(`.svl6p`), the same format the Spider V Remote app imports and exports, so files move
+between the two. The layout and how it maps onto the amp are in protocol.md section 10
+("Tone files and the dump").
+
+| Call | Returns | Notes |
+|---|---|---|
+| `read_tone(path)` | `Tone` | Reads and checks a file. `ToneError` (a `ValueError`) if it can't be read, isn't JSON, isn't a Line 6 tone (`"schema": "L6Preset"`) or has no `amp` section. A tone with no name is named after the file. |
+| `write_tone(tone, path)` | – | Writes the Line 6 layout, with `"application": "Silkline"` and today's date. |
+| `same_tone(a, b)` | bool | True if every section is equal; the name and dates don't count. |
+
+`Tone(name, sections, device=DEVICE)`: `sections` is the file's `tone` object as it is,
+one entry per stage (`amp`, `cab`, `compressor`, `eq`, `volume`, `gate`, `wah`, `fx1`,
+`fx2`, `fx3`, `reverb`) plus `global`, each `{"@model": ..., "<Knob>": value, ...}`.
+`device` is the file's device number: 2228229 for this amp (`DEVICE`); tones from a
+first-generation Spider V say 2228226 and are kept as they are. None of this needs the
+amp or the Line 6 app's files. Coming in 1.1: the tone library, and turning tones into
+the amp's records and back.
 
 ## Gain and Drive
 
