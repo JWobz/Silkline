@@ -932,11 +932,33 @@ almost everything maps by name:
 
   Types: the mixes and channel volume are floats (03), the enables and posts whole
   numbers (01), the mix types choices (02).
-- **Header records** (before the first block, section 3): record 3 is `@tempo`; records
-  4 and 5 (type 07, a block word) are probably `@tweakgroup` and the knob it drives.
-- **Not in the file:** the 21:3 block (`TNGAIRReflections`, one `Level` record) and the
-  panel's own knob values that mirror the stages. A converter should keep records it
-  doesn't understand when it rewrites a preset.
+- **Header records** (before the first block, section 3), checked on the 13 presets:
+
+  | Record | Type | Tone file | Seen |
+  |---|---|---|---|
+  | 3 | float | `global` `@tempo` | 30.4 to 171.5 |
+  | 4 | block word (07) | `@tweakgroup`: the block the FX knob drives | `0x0374` (the panel) on 12, `0x031B` (mod) on the auto-wah preset |
+  | 5 | symbol (07) | `@tweakparam`: the knob it drives, by symbol | `FX3Mix` or `FX2Mix` (the panel's mix: group `fx3`/`fx2`, param `@mix`), `Sens` (a mod knob: group `fx2`, param `Sens`) |
+  | 7, 8 | float | `@tweakmin`, `@tweakmax` | 0 and 1, or 0 and 0.336 / 0.463 |
+  | 6 | float | ? | always 0.8 |
+  | 9, 4A | whole | probably `@pedal2assign` and another switch | 0 or 1 |
+  | 4B | 04 | ? | 3 to 13 |
+
+  The app's default tone has group `fx3`, param `@mix`, min 0, max 1, which is what
+  records 4, 5, 7 and 8 say on most presets.
+- **The cab:** the 22:3 block has no records. Its model ID ends with the mic
+  (`2x12Line6Studio57OnAxis`): the file's `@model` is the cab without it
+  (`2x12Line6Studio`) and `@mic` its number, 0 to 3. The order is taken to be
+  57OnAxis, 57OffAxis, 421, U67 (the app's own order in the cab's mic list; not yet
+  checked against a tone file the app wrote). The cab's `Level` (early reflections) is the
+  one `LevelState` record of the 21:3 block (`TNGAIRReflections`).
+- **Not in the dump, or not understood:** `@temposync` (mod and delay) has no record:
+  `SyncSelect` is 0 on some presets although the `.models` files start it at 1, so 0 may
+  mean "not synced", not checked. `@stereo` isn't in the app's own tone file either. The
+  plain `State` record (0x21A) of two stomps, and header records 6, 4A and 4B. A
+  converter should keep records it doesn't understand when it rewrites a preset.
+- **Dump to tone** is `dump_to_tone` (`silkline/protocol/convert.py`), checked on the 13
+  presets: every section the app's default tone has, and the file reads back the same.
 
 ## 11. Preset knob positions
 

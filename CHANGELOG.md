@@ -13,6 +13,9 @@ version was tagged.
   never stored twice; a name clash asks before keeping both as "Crunch (2)". Also
   `silkline.library` for programs.
 - `silkline --offline`: start without the amp, for the tone library.
+- `silkline.protocol.convert.dump_to_tone`: the preset in a dump as a tone (every
+  stage's model and knobs, the panel's settings, the cab's mic, the tempo and the FX
+  knob), ready to save as a tone file. Uses the Line 6 symbol table.
 - `silkline names`: finds the Line 6 app's files (in `~/Downloads`, a Wine install, a
   Windows drive) and asks before copying the ones Silkline uses, for model names, into
   `~/.config/silkline/app_data`. Or give it a folder. Spots duplicates (the same folder

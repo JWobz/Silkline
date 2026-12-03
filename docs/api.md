@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 660 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 681 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -146,8 +146,16 @@ one entry per stage (`amp`, `cab`, `compressor`, `eq`, `volume`, `gate`, `wah`, 
 `fx2`, `fx3`, `reverb`) plus `global`, each `{"@model": ..., "<Knob>": value, ...}`.
 `device` is the file's device number: 2228229 for this amp (`DEVICE`); tones from a
 first-generation Spider V say 2228226 and are kept as they are. None of this needs the
-amp or the Line 6 app's files. Coming in 1.1: turning tones into the amp's records
-and back.
+amp or the Line 6 app's files.
+
+`dump_to_tone(dump, symbols)` (`silkline/protocol/convert.py`) turns a preset dump
+(a `DumpCollector`) into a `Tone`, named after the preset: every stage with its model
+and knobs, the panel's on/off, mix and pre/post settings, the cab's mic and level, and
+`global` (`@tempo` and the FX knob: `@tweakgroup`, `@tweakparam`, `@tweakmin`,
+`@tweakmax`). `symbols` is the symbol table (`load_symbols`, or `ModelNames(...).symbols`),
+so it needs the Line 6 app's files (`silkline names`). Not yet in the tone:
+`@temposync`, and the few records nobody understands (protocol.md section 10). Coming
+in 1.1: a tone back into the amp's records.
 
 ## The tone library (`silkline/library.py`)
 
