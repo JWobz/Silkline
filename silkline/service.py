@@ -23,6 +23,7 @@ from silkline.amp import Amp, load_handshake
 from silkline.connection import Connection
 from silkline.errors import AmpDisconnected, AmpError, AmpTimeout
 from silkline.logger import Logger
+from silkline.protocol.convert import dump_to_tone
 from silkline.protocol.dump import (
     DumpCollector,
     preset_data,
@@ -36,8 +37,16 @@ from silkline.protocol.parameters import BY_NAME, KNOWN_PARAMETERS
 from silkline.protocol.presets import UNLOADABLE, preset_list_request, preset_names
 from silkline.state import AmpState, ConnectionState, Event, EventType
 
-APP_DATA_FOLDER = Path.home() / ".config" / "silkline" / "app_data" # The app's res folder
-RECONNECT_DELAYS = (1, 2, 5, 10, 30)    # seconds between failed connects; the last one repeats
+APP_DATA_FOLDER = (
+    Path.home() / ".config" / "silkline" / "app_data"
+)  # The app's res folder
+RECONNECT_DELAYS = (
+    1,
+    2,
+    5,
+    10,
+    30,
+)  # seconds between failed connects; the last one repeats
 _GAIN = BY_NAME["gain"]
 _DRIVE = BY_NAME["drive"]
 
@@ -58,11 +67,16 @@ class AmpService:
     (a missing folder is logged, or None) models have numbers only.
     """
 
-    def __init__(self, amp_factory=default_amp, reconnect_delays=RECONNECT_DELAYS, resource_folder=APP_DATA_FOLDER):
+    def __init__(
+        self,
+        amp_factory=default_amp,
+        reconnect_delays=RECONNECT_DELAYS,
+        resource_folder=APP_DATA_FOLDER,
+    ):
         self._logger = Logger(prefix="AmpService")
         self._state = AmpState()
         self._amp = None
-        self._amp_factory = amp_factory  
+        self._amp_factory = amp_factory
         self._threading_lock = threading.Lock()
         self._lifecycle_lock = threading.Lock()
         self._stopping = threading.Event()
@@ -81,7 +95,7 @@ class AmpService:
 
         if resource_folder is not None:
             self._resource_folder = Path(resource_folder)
-        else:         
+        else:
             self._resource_folder = None
 
         try:
@@ -139,7 +153,9 @@ class AmpService:
                         name = collector.name()
                         slot = find_slot(name, presets, None)
                         self._state.preset_name = name
-                        self._state.knob_position = (slot - 8) % 16 if slot is not None else None
+                        self._state.knob_position = (
+                            (slot - 8) % 16 if slot is not None else None
+                        )
                         if list(presets.values()).count(name) == 1:
                             self._state.preset_number = slot
                         self._state.params = read_values(collector)
@@ -224,7 +240,6 @@ class AmpService:
         with self._threading_lock:
             self._state.connection = new_state
         self._emit(EventType.CONNECTION_CHANGED, {"state": new_state})
-
 
     def _resolve(self, param):
         """The parameter a name really means: Gain and Drive are the same knob.
@@ -467,7 +482,9 @@ class AmpService:
                 case MessageKind.STATUS:
                     if not self._knob_candidates:
                         return
-                    self._knob_guess = settle_position(self._knob_candidates, self._state.knob_position)
+                    self._knob_guess = settle_position(
+                        self._knob_candidates, self._state.knob_position
+                    )
                     self._knob_last = self._knob_candidates[-1]
                     self._knob_candidates = []
                     knob_settled = True
@@ -588,3 +605,17 @@ class AmpService:
             )
         self._emit(EventType.PRESET_SAVED, {"number": n, "name": dump.name()})
         return dump.name()
+
+    def current_tone(self):
+        """The current sound (every change included, saved or not) as a Tone, named after
+        the loaded preset. Raises AmpDisconnected if not connected, ValueError without the
+        Line 6 app's files (it needs the symbol table), AmpTimeout if the amp doesn't answer."""
+        amp = self._amp
+        if amp is None:
+            raise AmpDisconnected("not connected")
+        if not self._model_names.symbols:
+            raise ValueError(
+                "saving a tone needs the model names: run 'silkline names' first"
+            )
+        dump = amp.request_dump()
+        return dump_to_tone(dump, self._model_names.symbols)

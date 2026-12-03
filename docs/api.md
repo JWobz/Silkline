@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 681 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 693 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -33,6 +33,7 @@ runs on the reader thread).
 | `get(name)` | float or `None` | The value from the latest dump (the handshake, a select or a knob click), or a later set or knob report. `"gain"` and `"drive"` read whichever of the two the preset uses (see Gain and Drive below). `None` for a parameter with no value yet. |
 | `select_preset(n)` | name | `n` = an index in `presets()`. Waits for the dump (up to 4 s). Nothing is saved on the amp. `ValueError` at once for 115 (the amp won't load it) or anything outside 0 to 127. |
 | `save()` | name | **Overwrites the loaded preset on the amp** with how it is now (every set included): takes a fresh dump, uploads it to the slot `select_preset()` loaded, reads it back and sends `PRESET_SAVED`. Can't be undone. `ValueError` if the slot isn't known (a preset whose slot can't be told, at connect or after a knob move: call `select_preset()` first). Checked on the amp (2026-11-11). |
+| `current_tone()` | `Tone` | The current sound, every change included, as a tone named after the loaded preset: a fresh dump through `dump_to_tone`. Changes nothing on the amp. `ValueError` without the Line 6 app's files (it needs the symbol table: `silkline names`). |
 | `presets()` | `{index: name}` | The 127 loadable presets' names, read from the handshake (115 is left out). A copy. |
 | `state()` | `AmpState` | A copy of everything below. |
 | `on_change(callback)` | – | `callback(event)` for every `Event`. Keep it quick. |

@@ -389,10 +389,19 @@ class Shell(cmd.Cmd):
             print(style.dim(NO_NAMES_HINT))
 
     def do_save(self, arg):
-        """save
-        Overwrite the loaded preset on the amp with how it is now (every set
+        """save  /  save tone [name]
+        save: overwrite the loaded preset on the amp with how it is now (every set
         included). Asks first; only "y" saves. It can't be undone. Load the preset
-        with "preset" first if Silkline can't tell its number (after some knob moves)."""
+        with "preset" first if Silkline can't tell its number (after some knob moves).
+        save tone: keep the current sound in your tones, named after the preset or
+        [name]: "save tone Dark Jungle". The preset on the amp isn't changed. Asks
+        before replacing a tone of that name (the old one goes to the bin)."""
+        word, _, name = arg.partition(" ")
+        if word.lower() == "tone":
+            return self._save_tone(name.strip())
+        if arg.strip():
+            raise UsageError("usage: save, or save tone [name]")
+
         state = self.service.state()
         number, name = state.preset_number, state.preset_name
         if number is None:
@@ -484,6 +493,25 @@ class Shell(cmd.Cmd):
             self._say(f"knob: {event.data['position']}")
         elif event.event_type == EventType.TAP:
             self._say(f"tap: {event.data['bpm']} bpm")
+
+    def _save_tone(self, name):
+        tone = self.service.current_tone()
+        if name:
+            tone = Tone(name, tone.sections, tone.device)
+        try:
+            self.library.add(tone)
+        except ToneExists as e:
+            print(style.dim(f"  already in your tones as {e.existing}"))
+            return
+        except NameTaken:
+            if not _ask(
+                f"You already have a tone called {tone.name}. Replace it? (the old one goes to the bin)"
+            ):
+                print(style.dim("  not saved"))
+                return
+            self.library.remove(tone.name)
+            self.library.add(tone)
+        print(f"{style.OK_MARK} saved to your tones: {tone.name}")
 
 
 def _names(folder):

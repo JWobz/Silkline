@@ -118,6 +118,7 @@ reverb on off
 | `params [text]` | every parameter and its value, or only matching ones: `params eq` |
 | `models` | each stage's model in the loaded preset |
 | `save` | overwrite the loaded preset on the amp (asks first; can't be undone) |
+| `save tone [name]` | keep the current sound in your tones, named after the preset or `name` (needs `silkline names`) |
 | `watch on` / `watch off` | show knob turns, the preset knob and taps as they happen |
 | `log on` / `log off` | show or hide the library's log lines |
 | `help [command]` | the commands, or one command's help |

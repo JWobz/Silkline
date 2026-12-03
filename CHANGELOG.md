@@ -16,6 +16,9 @@ version was tagged.
 - `silkline.protocol.convert.dump_to_tone`: the preset in a dump as a tone (every
   stage's model and knobs, the panel's settings, the cab's mic, the tempo and the FX
   knob), ready to save as a tone file. Uses the Line 6 symbol table.
+- `save tone [name]` at the prompt, and `AmpService.current_tone()`: the current sound,
+  unsaved changes included, into your tones. The same sound isn't stored twice; a tone
+  of the same name is replaced only after asking (the old one goes to the bin).
 - `silkline names`: finds the Line 6 app's files (in `~/Downloads`, a Wine install, a
   Windows drive) and asks before copying the ones Silkline uses, for model names, into
   `~/.config/silkline/app_data`. Or give it a folder. Spots duplicates (the same folder

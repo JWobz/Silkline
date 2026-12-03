@@ -1005,5 +1005,56 @@ class TestTempoFromDumps(ServiceTest):
         self.assertIsNone(service.state().bpm)
 
 
+class TestCurrentTone(ServiceTest):
+    """ current_tone(): a fresh dump of the current sound, as a Tone (convert.py). """
+
+    def app_data(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        names = [f"Symbol{i}State" for i in range(0x340)]       # the panel is 0x326 to 0x33E
+        names[0xBF], names[0x2CB] = "L6TubePreamp", "2x12Line6Studio57OnAxis"
+        names[0x1C], names[0x31E] = "BassState", "FX3Mix"
+        (folder / "defaultSymbolTable_Parker.bin").write_bytes(make_table(names))
+        return folder
+
+    def test_the_current_sound_named_after_the_preset(self):
+        service, fake, events = self.make(handshake_dump=chime_dump(), dump=bass_dump(),
+                                          resource_folder=self.app_data())
+        tone = service.current_tone()
+        self.assertEqual(tone.name, "Bass")
+        self.assertEqual(tone.sections["amp"]["@model"], "L6TubePreamp")
+        self.assertEqual(tone.sections["amp"]["Bass"], 0.50533)
+        self.assertEqual((tone.sections["cab"]["@model"], tone.sections["cab"]["@mic"]),
+                         ("2x12Line6Studio", 0))
+
+    def test_asks_the_amp_for_a_fresh_dump(self):
+        # A fresh dump has every change in it, saved or not.
+        service, fake, events = self.make(handshake_dump=chime_dump(), dump=bass_dump(),
+                                          resource_folder=self.app_data())
+        service.current_tone()
+        self.assertEqual(fake.sent, [DUMP_REQUEST])
+
+    def test_nothing_changes_on_the_amp(self):
+        service, fake, events = self.make(handshake_dump=chime_dump(), dump=bass_dump(),
+                                          resource_folder=self.app_data())
+        before = service.state().preset_name
+        service.current_tone()
+        self.assertEqual(service.state().preset_name, before)
+        self.assertEqual(events.of(EventType.PRESET_SAVED), [])
+
+    def test_needs_the_model_names(self):
+        service, fake, events = self.make(handshake_dump=chime_dump(), dump=bass_dump())
+        with self.assertRaises(ValueError) as caught:
+            service.current_tone()
+        self.assertIn("silkline names", str(caught.exception))
+        self.assertEqual(fake.sent, [])
+
+    def test_not_connected(self):
+        service, fake, events = self.make(start=False, resource_folder=self.app_data())
+        with self.assertRaises(AmpDisconnected):
+            service.current_tone()
+
+
 if __name__ == "__main__":
     unittest.main()

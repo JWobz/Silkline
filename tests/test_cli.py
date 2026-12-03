@@ -36,6 +36,12 @@ class FakeService:
     def on_change(self, callback):
         self.callbacks.append(callback)
 
+    def current_tone(self):
+        # The test sets self.tone: a Tone, or an error to raise.
+        if isinstance(self.tone, Exception):
+            raise self.tone
+        return self.tone
+
     def emit(self, event_type, **data):
         for callback in self.callbacks:
             callback(Event(event_type, data))
@@ -668,6 +674,7 @@ class ToneShell(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.library = Library(self.root / "tones")
+        self.service = FakeService()
 
     def add(self, name, bass=0.5):
         self.library.add(Tone(name, {"amp": {"@model": "BritPlexiJumpLead", "Bass": bass}}))
@@ -688,7 +695,7 @@ class ToneShell(unittest.TestCase):
                 self.fail(f"asked a question: {question}")
             return answer
         with mock.patch("sys.stdout", out), mock.patch("builtins.input", fake_input):
-            cli.Shell(FakeService(), self.library).onecmd(command)
+            cli.Shell(self.service, self.library).onecmd(command)
         self.asked = asked
         return out.getvalue()
 
@@ -839,6 +846,63 @@ class TestRemoveTone(ToneShell):
                 out = self.say(command)
                 self.assertIn("usage: remove tone", out)
                 self.assertNotIn(style.BAD_MARK, out)
+
+
+class TestSaveTone(ToneShell):
+    """ save tone [name]: the current sound into your tones; the preset isn't touched. """
+
+    def sound(self, bass, name="Jungle $lash"):
+        self.service.tone = Tone(name, {"amp": {"@model": "BritPlexiJumpLead", "Bass": bass}})
+
+    def test_named_after_the_preset(self):
+        self.sound(0.5)
+        out = self.say("save tone")
+        self.assertIn(f"{style.OK_MARK} saved to your tones: Jungle $lash", out)
+        self.assertEqual(self.names(), ["Jungle $lash"])
+        self.assertFalse(hasattr(self.service, "saved"))        # the preset on the amp isn't saved
+
+    def test_a_name_of_your_own(self):
+        self.sound(0.5)
+        self.say("save tone Dark Jungle")
+        self.assertEqual(self.names(), ["Dark Jungle"])
+
+    def test_the_same_sound_again(self):
+        self.sound(0.5)
+        self.say("save tone")
+        out = self.say("save tone Another Name")
+        self.assertIn("already in your tones as Jungle $lash", out)
+        self.assertEqual(self.names(), ["Jungle $lash"])
+
+    def test_a_changed_sound_replaces_it_on_y(self):
+        self.sound(0.5)
+        self.say("save tone")
+        self.sound(0.2)
+        out = self.say("save tone", answer="y")
+        self.assertIn("Replace it?", self.asked[0])
+        self.assertIn("saved to your tones: Jungle $lash", out)
+        self.assertEqual(self.library.get("Jungle $lash").sections["amp"]["Bass"], 0.2)
+        self.assertEqual(len(list((self.library.folder / ".bin").glob("*.svl6p"))), 1)   # the old one
+
+    def test_n_keeps_the_old_one(self):
+        self.sound(0.5)
+        self.say("save tone")
+        self.sound(0.2)
+        out = self.say("save tone", answer="n")
+        self.assertIn("not saved", out)
+        self.assertEqual(self.library.get("Jungle $lash").sections["amp"]["Bass"], 0.5)
+
+    def test_without_the_model_names(self):
+        self.service.tone = ValueError("saving a tone needs the model names: run 'silkline names' first")
+        out = self.say("save tone")
+        self.assertTrue(out.startswith(style.BAD_MARK), out)
+        self.assertIn("silkline names", out)
+        self.assertEqual(self.names(), [])
+
+    def test_anything_else_after_save_is_a_usage_hint(self):
+        out = self.say("save banjo")
+        self.assertIn("usage: save, or save tone [name]", out)
+        self.assertNotIn(style.BAD_MARK, out)
+        self.assertFalse(hasattr(self.service, "saved"))
 
 
 class TestOffline(unittest.TestCase):
