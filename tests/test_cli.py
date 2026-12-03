@@ -7,14 +7,18 @@ never answers).
 """
 import io
 import os
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import silkline
 from silkline import cli, style
+from silkline.library import Library
 from silkline.logger import Logger
 from silkline.protocol.parameters import BY_NAME, PARAMETERS
+from silkline.protocol.tone import Tone, write_tone
 from silkline.state import AmpState, ConnectionState, Event, EventType
 
 
@@ -654,6 +658,207 @@ class TestCompletion(unittest.TestCase):
 
     def test_nothing_typed_offers_everything(self):
         self.assertEqual(len(self.complete("complete_get", "get ")), len(PARAMETERS))
+
+
+class ToneShell(unittest.TestCase):
+    """ A Shell with its own tone library in a temporary folder, never the real one. """
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.library = Library(self.root / "tones")
+
+    def add(self, name, bass=0.5):
+        self.library.add(Tone(name, {"amp": {"@model": "BritPlexiJumpLead", "Bass": bass}}))
+
+    def tone_file(self, name, bass=0.5, file="new.svl6p"):
+        path = self.root / file
+        write_tone(Tone(name, {"amp": {"@model": "BritPlexiJumpLead", "Bass": bass}}), path)
+        return path
+
+    def say(self, command, answer=None):
+        """ Run one command; `answer` is typed at a y/n question (none expected if None). """
+        out = io.StringIO()
+        asked = []
+
+        def fake_input(question):
+            asked.append(question)
+            if answer is None:
+                self.fail(f"asked a question: {question}")
+            return answer
+        with mock.patch("sys.stdout", out), mock.patch("builtins.input", fake_input):
+            cli.Shell(FakeService(), self.library).onecmd(command)
+        self.asked = asked
+        return out.getvalue()
+
+    def names(self):
+        return [t.name for t in self.library.tones()]
+
+
+class TestImportTone(ToneShell):
+    def test_imports_it(self):
+        out = self.say(f"import tone {self.tone_file('Crunch')}")
+        self.assertIn(f"{style.OK_MARK} added to your tones: Crunch", out)
+        self.assertEqual(self.names(), ["Crunch"])
+
+    def test_the_same_sound_again(self):
+        self.add("Crunch")
+        out = self.say(f"import tone {self.tone_file('Other name')}")
+        self.assertIn("already in your tones as Crunch", out)
+        self.assertNotIn(style.BAD_MARK, out)
+        self.assertEqual(self.names(), ["Crunch"])
+
+    def test_a_name_clash_keeps_both_on_y(self):
+        self.add("Crunch", 0.1)
+        out = self.say(f"import tone {self.tone_file('Crunch', 0.9)}", answer="y")
+        self.assertIn("Crunch (2)", self.asked[0])
+        self.assertIn("added to your tones: Crunch (2)", out)
+        self.assertEqual(self.names(), ["Crunch", "Crunch (2)"])
+
+    def test_a_name_clash_on_n_imports_nothing(self):
+        self.add("Crunch", 0.1)
+        out = self.say(f"import tone {self.tone_file('Crunch', 0.9)}", answer="n")
+        self.assertIn("not imported", out)
+        self.assertEqual(self.names(), ["Crunch"])
+        self.assertEqual(self.library.get("Crunch").sections["amp"]["Bass"], 0.1)
+
+    def test_not_a_tone_file_is_an_error(self):
+        path = self.root / "photo.svl6p"
+        path.write_bytes(b"\xff\xd8 not a tone")
+        out = self.say(f"import tone {path}")
+        self.assertTrue(out.startswith(style.BAD_MARK), out)
+        self.assertEqual(self.names(), [])
+
+    def test_a_missing_file_is_an_error(self):
+        self.assertTrue(self.say(f"import tone {self.root / 'nowhere.svl6p'}").startswith(style.BAD_MARK))
+
+    def test_usage(self):
+        for command in ("import", "import tone", "import crunch.svl6p"):
+            with self.subTest(command=command):
+                out = self.say(command)
+                self.assertIn("usage: import tone <file>", out)
+                self.assertNotIn(style.BAD_MARK, out)
+
+
+class TestTones(ToneShell):
+    def test_none_yet(self):
+        self.assertIn("no tones yet", self.say("tones"))
+
+    def test_lists_them_in_order(self):
+        for i, name in enumerate(["lead", "Crunch", "ambient"]):
+            self.add(name, i)
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((20, 24))):
+            lines = self.say("tones").splitlines()
+        self.assertEqual([line.strip() for line in lines], ["ambient", "Crunch", "lead"])
+
+    def test_columns_read_downwards(self):
+        for i, name in enumerate("ABCDE"):
+            self.add(name, i)
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((80, 24))):
+            lines = self.say("tones").splitlines()
+        self.assertEqual(lines[0].split(), ["A", "B", "C", "D", "E"])   # all fit on one row
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((10, 24))):
+            lines = self.say("tones").splitlines()
+        self.assertEqual([line.split() for line in lines], [["A", "D"], ["B", "E"], ["C"]])
+
+    def test_a_filter_any_case(self):
+        for i, name in enumerate(["Crunch", "Heavy Crunch", "Lead"]):
+            self.add(name, i)
+        out = self.say("tones CRUNCH")
+        self.assertIn("Heavy Crunch", out)
+        self.assertNotIn("Lead", out)
+
+    def test_nothing_matches(self):
+        self.add("Crunch")
+        self.assertIn("no tones match", self.say("tones banjo"))
+
+
+class TestRenameTone(ToneShell):
+    def test_renames_it(self):
+        self.add("Crunch")
+        out = self.say("rename tone crunch to Heavy Crunch")
+        self.assertIn(f"{style.OK_MARK} renamed Crunch to Heavy Crunch", out)   # the real name, not as typed
+        self.assertEqual(self.names(), ["Heavy Crunch"])
+
+    def test_no_such_tone(self):
+        out = self.say("rename tone Nothing to Something")
+        self.assertTrue(out.startswith(style.BAD_MARK), out)
+
+    def test_a_name_in_use(self):
+        self.add("Crunch", 0.1)
+        self.add("Lead", 0.9)
+        out = self.say("rename tone Crunch to lead")
+        self.assertTrue(out.startswith(style.BAD_MARK), out)
+        self.assertEqual(self.names(), ["Crunch", "Lead"])
+
+    def test_a_name_with_to_inside_it(self):
+        self.add("Toronto")
+        self.say("rename tone Toronto to Montreal")
+        self.assertEqual(self.names(), ["Montreal"])
+
+    def test_usage(self):
+        for command in ("rename", "rename tone", "rename tone Crunch", "rename tone Crunch to ",
+                        "rename Crunch to Lead"):
+            with self.subTest(command=command):
+                out = self.say(command)
+                self.assertIn("usage: rename tone", out)
+                self.assertNotIn(style.BAD_MARK, out)
+
+
+class TestRemoveTone(ToneShell):
+    def bin(self):
+        return sorted(p.name for p in (self.library.folder / ".bin").glob("*.svl6p"))
+
+    def test_asks_then_moves_it_to_the_bin(self):
+        self.add("Crunch")
+        out = self.say("remove tone crunch", answer="y")
+        self.assertIn("Crunch", self.asked[0])
+        self.assertIn(f"{style.OK_MARK} removed", out)
+        self.assertEqual(self.names(), [])
+        self.assertEqual(self.bin(), ["Crunch.svl6p"])
+
+    def test_n_keeps_it(self):
+        self.add("Crunch")
+        out = self.say("remove tone Crunch", answer="n")
+        self.assertIn("not removed", out)
+        self.assertEqual(self.names(), ["Crunch"])
+
+    def test_y_flag_doesnt_ask(self):
+        self.add("Crunch")
+        self.say("remove tone Crunch -y")          # say() fails the test if it asks
+        self.assertEqual(self.names(), [])
+
+    def test_no_such_tone(self):
+        out = self.say("remove tone Nothing -y")
+        self.assertTrue(out.startswith(style.BAD_MARK), out)
+
+    def test_usage(self):
+        for command in ("remove", "remove tone", "remove Crunch"):
+            with self.subTest(command=command):
+                out = self.say(command)
+                self.assertIn("usage: remove tone", out)
+                self.assertNotIn(style.BAD_MARK, out)
+
+
+class TestOffline(unittest.TestCase):
+    def test_starts_without_connecting(self):
+        service = FakeService()
+        service.keep_connected = mock.Mock()
+        out = io.StringIO()
+        with mock.patch.object(cli, "AmpService", return_value=service), \
+                mock.patch("sys.stdin", io.StringIO("exit\n")), \
+                mock.patch("sys.stdout", out):
+            cli.main(["--offline"])
+        service.keep_connected.assert_not_called()
+        self.assertIn("offline", out.getvalue())
+        self.assertIn("silkline", out.getvalue())          # the prompt came up
+
+    def test_in_the_help(self):
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out), self.assertRaises(SystemExit):
+            cli.main(["--help"])
+        self.assertIn("--offline", out.getvalue())
 
 
 class TestHelp(unittest.TestCase):

@@ -6,8 +6,13 @@ version was tagged.
 ## Unreleased (1.1)
 
 ### Added
-- Line 6 tone files (`.svl6p`): `silkline.protocol.tone` reads, checks and writes them,
-  the start of the tone library.
+- Line 6 tone files (`.svl6p`): `silkline.protocol.tone` reads, checks and writes them.
+- The tone library, your tones on this computer (`~/.local/share/silkline/tones`), and
+  its commands: `tones [text]`, `import tone <file>`, `rename tone <name> to <new name>`
+  and `remove tone <name> [-y]` (into a `.bin` folder, not deleted). The same sound is
+  never stored twice; a name clash asks before keeping both as "Crunch (2)". Also
+  `silkline.library` for programs.
+- `silkline --offline`: start without the amp, for the tone library.
 - `silkline names`: finds the Line 6 app's files (in `~/Downloads`, a Wine install, a
   Windows drive) and asks before copying the ones Silkline uses, for model names, into
   `~/.config/silkline/app_data`. Or give it a folder. Spots duplicates (the same folder

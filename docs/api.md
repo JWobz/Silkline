@@ -10,7 +10,7 @@ APP_DATA_FOLDER, AmpError, AmpDisconnected, AmpTimeout, AmpNotFound`.
 `silkline.__version__` is the version (`"1.0.0"`). Installing is in the README.
 
 Version 1.0.0 (2026-11-09): every knob and switch by name, presets and `save()`, each
-stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 611 tests (`python3 -m unittest`).
+stage's model, reconnecting, and the `silkline` command (`silkline/cli.py`, README). 660 tests (`python3 -m unittest`).
 
 ## Starting and stopping
 
@@ -146,8 +146,27 @@ one entry per stage (`amp`, `cab`, `compressor`, `eq`, `volume`, `gate`, `wah`, 
 `fx2`, `fx3`, `reverb`) plus `global`, each `{"@model": ..., "<Knob>": value, ...}`.
 `device` is the file's device number: 2228229 for this amp (`DEVICE`); tones from a
 first-generation Spider V say 2228226 and are kept as they are. None of this needs the
-amp or the Line 6 app's files. Coming in 1.1: the tone library, and turning tones into
-the amp's records and back.
+amp or the Line 6 app's files. Coming in 1.1: turning tones into the amp's records
+and back.
+
+## The tone library (`silkline/library.py`)
+
+Your tones on this computer (README, Words): one tone file per tone in a folder,
+`LIBRARY_FOLDER` (`~/.local/share/silkline/tones`) unless you give another. Names are
+unique ignoring capitals, and the same sound (`same_tone`) is never stored twice. The
+folder is read on every call, so files added by hand show up; files that aren't tones
+are skipped. New files are named after the tone (`file_name(name)`: characters a file
+name can't have become `_`), but a file of any name works.
+
+| Call | Returns | Notes |
+|---|---|---|
+| `Library(folder=LIBRARY_FOLDER)` | – | `~` is expanded; the folder is made on the first `add`. |
+| `tones()` | list of `Tone` | Sorted by name, ignoring capitals. |
+| `get(name)` | `Tone` or None | Any case. |
+| `add(tone)` | – | `ToneExists` (with `.existing`, the name it's under) if the same sound is there; `NameTaken` if another tone has the name. Both are `ValueError`s. |
+| `free_name(name)` | str | `name`, or `name (2)`, `name (3)`... whichever isn't taken. |
+| `rename(old, new)` | – | `KeyError` if there's no `old`; `NameTaken` if another tone is called `new`. Writes the new file before removing the old one; changing only the capitals works. |
+| `remove(name)` | – | Moves the tone's file into `.bin` (`BIN`) inside the folder, as `Crunch (2).svl6p` if one is there already. `KeyError` if there's no such tone. |
 
 ## Gain and Drive
 

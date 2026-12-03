@@ -30,30 +30,47 @@ from silkline.app_files import (
     same_files,
 )
 from silkline.errors import AmpError
+from silkline.library import Library, NameTaken, ToneExists
 from silkline.logger import Logger
 from silkline.protocol.parameters import PARAMETERS
+from silkline.protocol.tone import Tone, read_tone
 from silkline.service import APP_DATA_FOLDER
 
 
 class UsageError(ValueError):
     """A command typed without what it needs: shown as a quiet hint, not an error."""
 
-STATE_COLOURS = {ConnectionState.CONNECTED: style.good,
-                 ConnectionState.CONNECTING: style.busy,
-                 ConnectionState.DISCONNECTED: style.bad}
+
+STATE_COLOURS = {
+    ConnectionState.CONNECTED: style.good,
+    ConnectionState.CONNECTING: style.busy,
+    ConnectionState.DISCONNECTED: style.bad,
+}
 
 NO_NAMES_HINT = "  showing model numbers: run 'silkline names' to show their names"
+
+
+def _noun(arg, noun, usage):
+    """What follows `noun` in `arg` ('tone crunch' -> 'crunch'); UsageError if it isn't there."""
+    word, _, rest = arg.partition(" ")
+    if word.lower() != noun or not rest.strip():
+        raise UsageError(usage)
+    return rest.strip()
+
 
 class Shell(cmd.Cmd):
     """The silkline> prompt, on a connected AmpService."""
 
     prompt = "silkline> "
 
-    def __init__(self, service):
+    def __init__(self, service, library=None):
         super().__init__()
         self.watching = False
-        self.prompt = style.prompt_paint(style.ACCENT, "silkline") + style.prompt_paint(style.DIM, "> ")
+        self.prompt = style.prompt_paint(style.ACCENT, "silkline") + style.prompt_paint(
+            style.DIM, "> "
+        )
         self.service = service
+        self.library = library or Library()
         service.on_change(self._show_change)
 
     def _say(self, text):
@@ -105,7 +122,6 @@ class Shell(cmd.Cmd):
 
     def emptyline(self):
         """An empty line does nothing (cmd would repeat the last command)."""
-        pass
 
     def onecmd(self, line):
         """Run one command; a bad value or an amp error is printed, not a crash."""
@@ -131,6 +147,27 @@ class Shell(cmd.Cmd):
         print()
         return True
 
+    def do_import(self, arg):
+        """import tone <file>
+        Add a Line 6 tone file (.svl6p) to your tones: "import tone ~/Downloads/crunch.svl6p"."""
+        path = _noun(arg, "tone", "usage: import tone <file>")
+        tone = read_tone(Path(path).expanduser())
+        try:
+            self.library.add(tone)
+        except ToneExists as e:
+            print(style.dim(f"  already in your tones as {e.existing}"))
+            return
+        except NameTaken:
+            name = self.library.free_name(tone.name)
+            if not _ask(
+                f"You already have a tone called {tone.name}. Keep both, as {name}?"
+            ):
+                print(style.dim("  not imported"))
+                return
+            tone = Tone(name, tone.sections, tone.device)
+            self.library.add(tone)
+        print(f"{style.OK_MARK} added to your tones: {tone.name}")
+
     def do_status(self, arg):
         """status
         Show the connection, the loaded preset (name, number, knob position) and
@@ -151,15 +188,20 @@ class Shell(cmd.Cmd):
             bpm = "-"
 
         if number is None:
-            shown = f"{name} " + style.dim("(preset number not known: load it with preset <number>)")
+            shown = f"{name} " + style.dim(
+                "(preset number not known: load it with preset <number>)"
+            )
         else:
             shown = style.dim(f"#{number}") + f" {name}"
-        
 
-        print(" " + style.label("connection") + STATE_COLOURS[state.connection](state.connection.value))
+        print(
+            " "
+            + style.label("connection")
+            + STATE_COLOURS[state.connection](state.connection.value)
+        )
         print(" " + style.label("preset") + shown)
         print(" " + style.label("knob") + str(knob_pos))
-        print(" " + style.label("tempo") + (f"{bpm} bpm" if bpm != "-" else "-")) 
+        print(" " + style.label("tempo") + (f"{bpm} bpm" if bpm != "-" else "-"))
 
     def do_preset(self, arg):
         """preset <number or name>
@@ -183,19 +225,47 @@ class Shell(cmd.Cmd):
                 if len(matches) == 1:
                     n = matches[0][0]
                     name = self.service.select_preset(n)
-                    print(style.good(f"{style.OK_MARK} loaded") + f" preset {n}: {name}")
+                    print(
+                        style.good(f"{style.OK_MARK} loaded") + f" preset {n}: {name}"
+                    )
                 else:
                     preset_string = "Found multiple presets: \n"
                     for match in matches:
                         preset_string += f"{match[0]} {match[1]}\n"
                     print(preset_string)
 
+    def do_tones(self, arg):
+        """tones [text]
+        List your tones. With text, only names that contain it, any case: "tones crunch"."""
+        given_tone = arg.lower() if arg else None
+        names = [t.name for t in self.library.tones()]
+
+        if given_tone:
+            names = [name for name in names if given_tone in name.lower()]
+        if not names:
+            if given_tone:
+                print(style.dim("  no tones match"))
+            else:
+                print(style.dim("  no tones yet: add one with import tone <file>"))
+            return
+        width = max(len(name) for name in names) + 4
+        columns = max(1, shutil.get_terminal_size().columns // width)
+        rows = -(-len(names) // columns)
+        for r in range(rows):
+            line = ""
+            for c in range(columns):
+                i = c * rows + r
+                if i < len(names):
+                    name = names[i]
+                    line += "  " + name.ljust(width - 2)
+            print(line)
+
     def do_presets(self, arg):
         """presets [text]
         List the presets with their numbers. With text, only names that
         contain it, any case: "presets chime"."""
         given_preset = arg.lower() if arg else None
-        presets = sorted(self.service.presets().items())    
+        presets = sorted(self.service.presets().items())
         if given_preset:
             presets = [(n, name) for n, name in presets if given_preset in name.lower()]
         if not presets:
@@ -212,10 +282,14 @@ class Shell(cmd.Cmd):
                 if i < len(presets):
                     n, name = presets[i]
                     if n == current:
-                        line += style.accent(f"{style.HERE_MARK} #{n:<4} {name}".ljust(width))
+                        line += style.accent(
+                            f"{style.HERE_MARK} #{n:<4} {name}".ljust(width)
+                        )
                     else:
-                        line += "  " + style.dim(f"#{n:<4}") + f" {name}".ljust(width - 7)
-                
+                        line += (
+                            "  " + style.dim(f"#{n:<4}") + f" {name}".ljust(width - 7)
+                        )
+
             print(line)
 
     def do_preset_knob(self, arg):
@@ -277,7 +351,7 @@ class Shell(cmd.Cmd):
         given_param = arg.lower() if arg else None
         param_string = "Parameters: \n"
         for param in PARAMETERS:
-            if param.record is None: 
+            if param.record is None:
                 continue
             if given_param is None or given_param in param.name.lower():
                 value = self.service.get(param.name)
@@ -290,7 +364,12 @@ class Shell(cmd.Cmd):
                     shown = style.meter(fraction) + f" {value:.2f}"
                 param_string += " " + style.label(param.name) + shown + "\n"
         bpm = self.service.state().bpm
-        param_string += " " + style.label("Tempo") + (f"{bpm} bpm" if bpm else style.dim("-")) + "\n"
+        param_string += (
+            " "
+            + style.label("Tempo")
+            + (f"{bpm} bpm" if bpm else style.dim("-"))
+            + "\n"
+        )
         print(param_string)
 
     def do_models(self, arg):
@@ -327,6 +406,41 @@ class Shell(cmd.Cmd):
         print(style.busy(f"{style.BUSY_MARK} saving…"))
         name = self.service.save()
         print(style.good(f"{style.OK_MARK} saved") + f" preset {number}: {name}")
+
+    def do_rename(self, arg):
+        """rename tone <name> to <new name>
+        Give one of your tones a new name, any case: "rename tone crunch to Heavy Crunch"."""
+        usage = "usage: rename tone <name> to <new name>"
+        names = _noun(arg, "tone", usage)
+        old, sep, new = names.partition(" to ")
+        if not sep or not new.strip():
+            raise UsageError(usage)
+        tone = self.library.get(old.strip())
+        if tone is None:
+            raise ValueError(f"tone {old.strip()} not found in your tones")
+        old, new = tone.name, new.strip()
+        self.library.rename(old, new)
+        print(f"{style.OK_MARK} renamed {old} to {new}")
+
+    def do_remove(self, arg):
+        """remove tone <name> [-y]
+        Move a tone out of your tones into the .bin folder inside your tones folder, so
+        it isn't lost. Asks first; -y doesn't ask."""
+        name = _noun(arg, "tone", "usage: remove tone <name> [-y]")
+        skip = name.endswith(" -y")
+        if skip:
+            name = name[:-3].strip()
+        tone = self.library.get(name)
+        if tone is None:
+            raise ValueError(f"tone {name} not found in your tones")
+        name = tone.name
+        if not skip and not _ask(
+            f"Remove {name} from your tones? (it goes to the bin)"
+        ):
+            print(style.dim("  not removed"))
+            return
+        self.library.remove(name)
+        print(f"{style.OK_MARK} removed {name} from your tones")
 
     def do_watch(self, arg):
         """watch on | off
@@ -371,6 +485,7 @@ class Shell(cmd.Cmd):
         elif event.event_type == EventType.TAP:
             self._say(f"tap: {event.data['bpm']} bpm")
 
+
 def _names(folder):
     """silkline names: find or use the app's files, check for duplicates, copy. Returns the exit code."""
     if folder is None:
@@ -378,11 +493,23 @@ def _names(folder):
         if not found:
             if has_app_files(APP_DATA_FOLDER):
                 _, models = counts(APP_DATA_FOLDER)
-                print(style.dim(f"  no other copies found: model names are already on ({models} models)"))
+                print(
+                    style.dim(
+                        f"  no other copies found: model names are already on ({models} models)"
+                    )
+                )
                 return 0
             print(style.bad(f"{style.BAD_MARK} no model names found"))
-            print(style.dim(f"  They come from the free Spider V Remote app: install it ({DOWNLOAD_PAGE}),"))
-            print(style.dim("  then run silkline names, or give its folder: silkline names <folder>"))
+            print(
+                style.dim(
+                    f"  They come from the free Spider V Remote app: install it ({DOWNLOAD_PAGE}),"
+                )
+            )
+            print(
+                style.dim(
+                    "  then run silkline names, or give its folder: silkline names <folder>"
+                )
+            )
             return 1
         res = _choose(found)
         if res is None:
@@ -405,11 +532,13 @@ def _names(folder):
     copied, symbols, models = import_app_files(res, APP_DATA_FOLDER)
     print(style.good(f"{style.OK_MARK} model names are on ({models} models)"))
     print(style.dim(f"  copied {copied} files to {APP_DATA_FOLDER}"))
-    return 0    
+    return 0
+
 
 def _ask(question):
     """True only for y, like save."""
     return input(question + " (y/n) ").strip().lower() == "y"
+
 
 def _choose(found):
     """The folder to import from `found`, or None: y/n for one, a number for several."""
@@ -426,6 +555,7 @@ def _choose(found):
         return found[int(answer) - 1]
     return None
 
+
 def main(argv=None):
     """The silkline command: connect, log what happens, then run the prompt.
 
@@ -433,20 +563,42 @@ def main(argv=None):
     service's reader thread. The prompt appears once the amp is connected; Ctrl-C
     while waiting leaves. The amp is always disconnected at the end.
     """
-    parser = argparse.ArgumentParser(prog="silkline", 
-                                     description="Control a Line 6 Spider V MkII over USB.")
-    parser.add_argument("--version", action="version", version=f"silkline {silkline.__version__}")
+    parser = argparse.ArgumentParser(
+        prog="silkline", description="Control a Line 6 Spider V MkII over USB."
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"silkline {silkline.__version__}"
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="start without the amp: tone library only",
+    )
     commands = parser.add_subparsers(dest="command")
-    names = commands.add_parser("names", help="show model names instead of numbers (uses the Line 6 app's files)")
-    names.add_argument("folder", nargs="?", help="the app's res folder, or the folder it's in (searched for if left out)")
+    names = commands.add_parser(
+        "names",
+        help="show model names instead of numbers (uses the Line 6 app's files)",
+    )
+    names.add_argument(
+        "folder",
+        nargs="?",
+        help="the app's res folder, or the folder it's in (searched for if left out)",
+    )
     args = parser.parse_args(argv)
     if args.command == "names":
         return _names(args.folder)
     print(style.banner(silkline.__version__))
+
     if not has_app_files(APP_DATA_FOLDER):
         print(style.dim(NO_NAMES_HINT))
+
     service = AmpService()
     connected = threading.Event()
+
+    if args.offline:
+        print(style.dim("  offline: the tone library works, amp commands don't"))
+        Shell(service).cmdloop()  # no keep_connected(), no connected.wait()
+        return
 
     def show(event):
         now = time.strftime("%H:%M:%S")

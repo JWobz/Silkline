@@ -80,8 +80,13 @@ Silkline uses three words for where a sound lives:
 
 `preset 8` loads the tone in preset 8 into the current sound; `save` puts the current
 sound back into the preset it came from. Changes you make (`set`, `on`, `off`) stay in
-the current sound until you save them. (Coming in 1.1: a tone library on this computer,
-and commands to move tones between it and the presets.)
+the current sound until you save them.
+
+**Your tones** (the tone library) are tones kept on this computer, as many as you like,
+each with its own name, in `~/.local/share/silkline/tones`. Each is a Line 6 tone file
+(`.svl6p`), the same files the Spider V Remote app imports and exports, so tones
+shared online can be imported. (Coming in 1.1: moving tones between your tones and the
+presets.)
 
 ## The silkline command
 
@@ -116,10 +121,19 @@ reverb on off
 | `watch on` / `watch off` | show knob turns, the preset knob and taps as they happen |
 | `log on` / `log off` | show or hide the library's log lines |
 | `help [command]` | the commands, or one command's help |
+| `tones [text]` | list your tones, or only those whose name contains `text` |
+| `import tone <file>` | add a Line 6 tone file to your tones: `import tone ~/Downloads/crunch.svl6p` |
+| `rename tone <name> to <new name>` | rename one of your tones |
+| `remove tone <name> [-y]` | move a tone into the `.bin` folder in your tones folder (asks first; `-y` doesn't) |
 | `exit` / `quit` | disconnect and leave (Ctrl-D and Ctrl-C work too) |
 
 Names are any case, Tab completes commands and parameter and preset names, and a
 mistyped command gets a suggestion.
+
+Importing a tone you already have (the same sound) says so and adds nothing; a
+different tone with a name you already use asks before keeping both, as
+"Crunch (2)". `silkline --offline` starts without the amp, for working on your tones:
+amp commands then say `× not connected`.
 
 ## A first example
 
@@ -169,8 +183,8 @@ in [docs/api.md](docs/api.md).
 ## Not yet (planned for 1.1)
 
 Changing a stage's model, moving stages in the chain, saving to a different slot, the
-chain order, the knobs that depend on a stage's model, and exporting and importing
-tones (including the app's own tone files).
+chain order, the knobs that depend on a stage's model, and moving tones between your
+tones and the amp's presets.
 
 ## Working on Silkline
 
